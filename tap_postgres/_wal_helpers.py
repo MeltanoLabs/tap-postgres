@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import typing as t
+from string import whitespace
 
 import psycopg2
 
@@ -17,6 +18,9 @@ if t.TYPE_CHECKING:
 # wal2json emits enum type names with unescaped double quotes, producing invalid JSON
 # like "type":""EnumName"" ... strip the extra quotes via regex and re-parse
 _WAL2JSON_ENUM_QUOTE_RE = re.compile(r'"type":""([^"]+)""')
+
+
+_WAL2JSON_IDENTIFIER_ESCAPES = str.maketrans({char: "\\" + char for char in whitespace + "\\,.'*"})
 
 
 def normalize_fqn(schema: str | None, table: str) -> str:
@@ -43,13 +47,12 @@ def escape_for_add_tables(identifier: str) -> str:
     """Escape a schema or table name for use in wal2json's ``add-tables``.
 
     wal2json's ``add-tables`` option takes a comma-separated list of "schema.table" entries.
-    Backslash is the escape character; comma and dot within an identifier must be escaped,
-    and backslash itself must be doubled.
+    Escape backslashes, whitespace, commas, periods, quotes and asterisks.
 
     References:
         - https://github.com/eulerto/wal2json#parameters
     """
-    return identifier.replace("\\", "\\\\").replace(",", "\\,").replace(".", "\\.")
+    return identifier.translate(_WAL2JSON_IDENTIFIER_ESCAPES)
 
 
 def build_add_tables_option(fqn_pairs: list[tuple[str, str]]) -> str:
