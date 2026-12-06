@@ -19,6 +19,16 @@ if t.TYPE_CHECKING:
 _WAL2JSON_ENUM_QUOTE_RE = re.compile(r'"type":""([^"]+)""')
 
 
+_CHARACTER_ARRAY_TYPE = re.compile(
+    r"(?:text|character(?: varying)?|varchar|bpchar)(?:\(\d+\))?\[\]"
+)
+
+
+def is_character_array(column_type: str) -> bool:
+    """Return whether a wal2json type name represents an array of strings."""
+    return _CHARACTER_ARRAY_TYPE.fullmatch(column_type) is not None
+
+
 def normalize_fqn(schema: str, table: str) -> str:
     """Generate canonical, fully-qualified name for dispatch.
 
@@ -71,7 +81,7 @@ def parse_wal_message(raw_payload: str, cursor: extras.ReplicationCursor | None)
     Returns None if the payload can't be decoded even after repair, in which case
     the caller should log and skip.
 
-    When ``cursor`` is provided, pre-parses ``text[]`` column values into Python lists
+    When ``cursor`` is provided, pre-parses character array column values into Python lists
     using psycopg2's ``STRINGARRAY`` type caster. This must be done while the cursor is alive,
     since ``STRINGARRAY`` reads connection-level encoding info from it.
     """
@@ -100,16 +110,18 @@ def fix_wal2json_enum_quotes(payload: str) -> str:
 
 
 def pre_parse_text_arrays(payload: dict, cursor: extras.ReplicationCursor) -> None:
-    """Pre-parse ``text[]`` column values in a wal2json payload, in place.
+    """Pre-parse character array column values in a wal2json payload, in place.
 
-    wal2json returns ``text[]`` values as Postgres's array literal string (e.g. '{a,b,c}').
+    wal2json returns character array values as Postgres's array literal string (e.g. '{a,b,c}').
     Converting to a Python list requires ``psycopg2.extensions.STRINGARRAY``, which needs
     a live cursor for encoding context. Calling this during the WAL read means downstream code
     -- ``consume()``, etc. -- can operate on plain Python lists with no cursor dependency.
     """
     for key in ("columns", "identity"):
         for column in payload.get(key, ()) or ():
-            if column.get("type") == "text[]" and column.get("value") is not None:
+            if is_character_array(column.get("type") or "") and isinstance(
+                column.get("value"), str
+            ):
                 column["value"] = psycopg2.extensions.STRINGARRAY(column["value"], cursor)
 
 
