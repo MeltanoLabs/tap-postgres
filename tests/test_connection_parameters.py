@@ -4,6 +4,9 @@ import os
 from dataclasses import asdict
 from pathlib import Path
 
+import pytest
+from sqlalchemy.engine import make_url
+
 from tap_postgres.connection_parameters import ConnectionParameters
 
 
@@ -263,7 +266,8 @@ def test_renders_as_psycopg2_dsn(tmp_path: Path) -> None:
     )
 
 
-def test_with_host_and_port():
+@pytest.mark.parametrize("drivername", ["postgresql+psycopg2", "awspostgres+psycopg"])
+def test_with_host_and_port(drivername):
     """Unit test for ConnectionParameters.with_host_and_port method."""
     # Create original connection parameters (pointing to remote database)
     original = ConnectionParameters(
@@ -273,6 +277,7 @@ def test_with_host_and_port():
         user="testuser",
         password="testpass",
         options={"sslmode": "require", "application_name": "tap_postgres"},
+        drivername=drivername,
     )
 
     ssh_tunnel_host = "127.0.0.1"
@@ -305,6 +310,7 @@ def test_with_host_and_port():
     sqlalchemy_url = updated.render_as_sqlalchemy_url()
     psycopg2_dsn = updated.render_as_psycopg2_dsn()
 
+    assert make_url(sqlalchemy_url).drivername == drivername
     assert ssh_tunnel_host in sqlalchemy_url
     assert str(ssh_tunnel_port) in sqlalchemy_url
     assert original.host not in sqlalchemy_url

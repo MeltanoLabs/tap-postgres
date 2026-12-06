@@ -7,7 +7,7 @@ clients (SQLAlchemy/psycopg2).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from os import chmod, path
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -85,14 +85,7 @@ class ConnectionParameters:
         Returns:
             New ConnectionParameters with updated host and port.
         """
-        return ConnectionParameters(
-            host=host,
-            port=port,
-            database=self.database,
-            user=self.user,
-            password=self.password,
-            options=self.options,
-        )
+        return replace(self, host=host, port=port)
 
     def render_as_sqlalchemy_url(self) -> str:
         """Render connection parameters as a SQLAlchemy URL string.
