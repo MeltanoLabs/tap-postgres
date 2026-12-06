@@ -698,6 +698,28 @@ def test_config_flag_off_uses_legacy_per_stream_path():
     p_reader_cls.assert_not_called()
 
 
+def test_legacy_replication_escapes_dotted_filter_identifiers():
+    config = {
+        **DUMMY_CONFIG,
+        "log_based_single_connection": False,
+        "replication_idle_exit_seconds": 0,
+    }
+    tap = TapPostgres(config=config, setup_mapper=False)
+    with patch.dict(DUMMY_CONFIG, {"dates_as_string": False}):
+        stream = _build_log_based_stream(tap, schema_name="app.logs", table_name="events.v2")
+    cursor = FakeReplicationCursor()
+    connection = FakeReplicationConnection(cursor)
+
+    with (
+        patch.object(stream, "logical_replication_connection", return_value=connection),
+        patch("tap_postgres.client.select.select", return_value=([], [], [])),
+        patch.object(stream, "_advance_slot_and_state"),
+    ):
+        assert list(stream.get_records(context=None)) == []
+
+    assert cursor.start_options["options"]["add-tables"] == r"app\.logs.events\.v2"
+
+
 # bootstrapping tests
 
 

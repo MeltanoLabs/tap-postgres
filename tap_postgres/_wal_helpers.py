@@ -19,7 +19,7 @@ if t.TYPE_CHECKING:
 _WAL2JSON_ENUM_QUOTE_RE = re.compile(r'"type":""([^"]+)""')
 
 
-def normalize_fqn(schema: str, table: str) -> str:
+def normalize_fqn(schema: str | None, table: str) -> str:
     """Generate canonical, fully-qualified name for dispatch.
 
     This is the source of truth for matching a WAL message to a registered stream.
@@ -34,6 +34,8 @@ def normalize_fqn(schema: str, table: str) -> str:
 
     Do *not* use ``SQLStream.fully_qualified_name`` for dispatch.
     """
+    if schema is None:
+        raise ValueError(f"WAL table {table!r} has no schema.")
     return f"{escape_for_add_tables(schema)}.{escape_for_add_tables(table)}"
 
 
