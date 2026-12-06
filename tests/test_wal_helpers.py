@@ -8,7 +8,7 @@ from tap_postgres._wal_helpers import build_add_tables_option, escape_for_add_ta
     [
         ("public", "users", "public.users"),
         ("Public", "MyTable", "Public.MyTable"),
-        ("weird.schema", "t", "weird.schema.t"),
+        ("weird.schema", "t", r"weird\.schema.t"),
     ],
     ids=["basic", "preserve-case", "schema-with-dot"],
 )

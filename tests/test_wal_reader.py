@@ -609,6 +609,25 @@ def test_per_stream_emit_counter_tracks_routing():
     }
 
 
+def test_dotted_identifiers_are_routed_to_distinct_streams():
+    first = StubStream("app.logs", "events")
+    second = StubStream("app", "logs.events")
+    reader = _build_reader([first, second])
+    cursor = FakeReplicationCursor(
+        messages=[
+            FakeReplicationMessage(_wal_payload("app.logs", "events", id=1), data_start=10),
+            FakeReplicationMessage(_wal_payload("app", "logs.events", id=2), data_start=11),
+        ],
+    )
+
+    with patch_replication(cursor):
+        reader.run()
+
+    assert [row["id"] for row in first.emitted] == [1]
+    assert [row["id"] for row in second.emitted] == [2]
+    assert reader.records_emitted_by_fqn == {r"app\.logs.events": 1, r"app.logs\.events": 1}
+
+
 def test_idle_exit_seconds_zero_exits_immediately_when_no_messages():
     """``idle_exit_seconds=0`` is the explicit "exit as soon as the queue drains" knob."""
     s = StubStream("public", "users", start_lsn=10)

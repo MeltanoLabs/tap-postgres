@@ -25,7 +25,8 @@ def normalize_fqn(schema: str, table: str) -> str:
     This is the source of truth for matching a WAL message to a registered stream.
     Both sides -- the tap (when registering streams with the reader) and the WAL reader
     (when dispatching a parsed payload) -- *must* call this function with the raw schema
-    and table name strings.
+    and table name strings. Escape identifier characters so dots within either
+    name are distinct from the separator between them.
 
     wal2json's format-version=2 output includes ``"schema"`` and ``"table"`` fields
     as the raw, unquoted identifier names (wal2json reports whatever Postgres has stored).
@@ -33,7 +34,7 @@ def normalize_fqn(schema: str, table: str) -> str:
 
     Do *not* use ``SQLStream.fully_qualified_name`` for dispatch.
     """
-    return f"{schema}.{table}"
+    return f"{escape_for_add_tables(schema)}.{escape_for_add_tables(table)}"
 
 
 def escape_for_add_tables(identifier: str) -> str:
@@ -58,10 +59,7 @@ def build_add_tables_option(fqn_pairs: list[tuple[str, str]]) -> str:
         >>> build_add_tables_option([("public", "users"), ("public", "orders")])
         'public.users,public.orders'
     """
-    return ",".join(
-        f"{escape_for_add_tables(schema)}.{escape_for_add_tables(table)}"
-        for schema, table in fqn_pairs
-    )
+    return ",".join(normalize_fqn(schema, table) for schema, table in fqn_pairs)
 
 
 def parse_wal_message(raw_payload: str, cursor: extras.ReplicationCursor | None) -> dict | None:
