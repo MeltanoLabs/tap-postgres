@@ -630,19 +630,12 @@ class TapPostgres(SQLTap):
         Returns:
             The new connection parameters to connect to, using the tunnel.
         """
-        if connection_parameters.host is None or connection_parameters.port is None:
-            msg = "Database host and port must be specified when using SSH tunnel"
-            raise ValueError(msg)
-
         self.ssh_tunnel = SSHTunnelForwarder(
             ssh_address_or_host=(ssh_config["host"], ssh_config["port"]),
             ssh_username=ssh_config["username"],
             ssh_pkey=self.guess_key_type(ssh_config["private_key"]),
             ssh_private_key_password=ssh_config.get("private_key_password"),
-            remote_bind_address=(
-                connection_parameters.host,
-                connection_parameters.port,
-            ),
+            remote_bind_address=connection_parameters.ssh_remote_address(),
         )
         self.ssh_tunnel.start()
         self.logger.info("SSH Tunnel started")

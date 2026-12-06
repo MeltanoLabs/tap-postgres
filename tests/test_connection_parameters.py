@@ -5,6 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
+from psycopg2.extensions import parse_dsn
 from sqlalchemy.engine import make_url
 
 from tap_postgres.connection_parameters import ConnectionParameters
@@ -83,7 +84,7 @@ def test_connection_parameters_from_complex_sqlalchemy_url(tmp_path: Path) -> No
             "?application_name=tap_postgres&sslmode=verify-full&sslrootcert=crt%2Fap-southeast-2-bundle.pem"  # options  # noqa: E501
         )
     )
-    assert parameters.render_as_psycopg2_dsn() == (
+    assert parse_dsn(parameters.render_as_psycopg2_dsn()) == parse_dsn(
         "host=datawarehouse.abcdef.ap-southeast-2.rds.amazonaws.com "
         "port=5432 "
         "dbname=datawarehouse "
@@ -260,7 +261,7 @@ def test_renders_as_psycopg2_dsn(tmp_path: Path) -> None:
     parameters = ConnectionParameters.from_tap_config(cfg)
     dsn = parameters.render_as_psycopg2_dsn()
 
-    assert dsn == (
+    assert parse_dsn(dsn) == parse_dsn(
         "host=localhost port=5432 dbname=postgres user=postgres password=postgres "
         "application_name=tap_postgres sslmode=require"
     )
@@ -318,3 +319,67 @@ def test_with_host_and_port(drivername):
     assert f"host={ssh_tunnel_host}" in psycopg2_dsn
     assert f"port={ssh_tunnel_port}" in psycopg2_dsn
     assert original.host not in psycopg2_dsn
+
+
+@pytest.mark.parametrize(
+    ("authority", "query", "expected_host", "expected_port"),
+    [
+        ("unused.example.invalid", "host=actual.example.invalid", "actual.example.invalid", "5432"),
+        (
+            "",
+            "host=primary.example.invalid:5433&host=standby.example.invalid:5434",
+            "primary.example.invalid,standby.example.invalid",
+            "5433,5434",
+        ),
+        ("", "host=/tmp/example-socket", "/tmp/example-socket", "5432"),
+    ],
+)
+def test_logical_replication_uses_database_endpoints_from_url(
+    authority,
+    query,
+    expected_host,
+    expected_port,
+):
+    parameters = ConnectionParameters.from_tap_config(
+        {
+            "sqlalchemy_url": f"postgresql+psycopg2://example:dummy@{authority}/warehouse?{query}",
+        }
+    )
+
+    dsn = parse_dsn(parameters.render_as_psycopg2_dsn())
+
+    assert dsn["host"] == expected_host
+    assert dsn.get("port", "5432") == expected_port
+
+
+def test_ssh_rebinding_replaces_query_endpoints() -> None:
+    parameters = ConnectionParameters.from_tap_config(
+        {
+            "sqlalchemy_url": (
+                "awspostgres+psycopg://example:dummy@unused.example.invalid/warehouse"
+                "?host=actual.example.invalid&hostaddr=192.0.2.20&port=5433&sslmode=require"
+            ),
+        }
+    )
+    assert parameters.ssh_remote_address() == ("192.0.2.20", 5433)
+
+    forwarded = parameters.with_host_and_port(host="127.0.0.1", port=15432)
+    url = make_url(forwarded.render_as_sqlalchemy_url())
+    dsn = parse_dsn(forwarded.render_as_psycopg2_dsn())
+
+    assert (url.drivername, url.host, url.port) == ("awspostgres+psycopg", "127.0.0.1", 15432)
+    assert {"host", "hostaddr", "port"}.isdisjoint(url.query)
+    assert (dsn["host"], dsn["port"], dsn["sslmode"]) == ("127.0.0.1", "15432", "require")
+    assert "hostaddr" not in dsn
+
+
+@pytest.mark.parametrize("query", ["host=/tmp/example-socket", "host=first&host=second"])
+def test_ssh_requires_a_single_tcp_endpoint(query: str) -> None:
+    parameters = ConnectionParameters.from_tap_config(
+        {
+            "sqlalchemy_url": f"postgresql+psycopg2://example:dummy@/warehouse?{query}",
+        }
+    )
+
+    with pytest.raises(ValueError, match="requires one PostgreSQL TCP host and port"):
+        parameters.ssh_remote_address()
