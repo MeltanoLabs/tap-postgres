@@ -21,7 +21,8 @@ from singer_sdk.sql import SQLConnector, SQLStream
 from singer_sdk.sql.connector import SQLToJSONSchema
 from sqlalchemy.dialects import postgresql
 
-from tap_postgres._wal_helpers import is_character_array, parse_wal_message, query_current_wal_lsn
+from tap_postgres import _wal_helpers
+from tap_postgres._wal_helpers import parse_wal_message, query_current_wal_lsn
 
 if sys.version_info >= (3, 12):
     from typing import override
@@ -627,7 +628,7 @@ class PostgresLogBasedStream(SQLStream):
 
         column_type = column.get("type") or ""
 
-        if is_character_array(column_type) and isinstance(value, str):
+        if _wal_helpers.is_character_array(column_type) and isinstance(value, str):
             raise ValueError("WAL character arrays must be decoded with a replication cursor.")
 
         if value == "" and any(numeric_type in column_type for numeric_type in _NUMERIC_TYPES):

@@ -19,16 +19,6 @@ if t.TYPE_CHECKING:
 _WAL2JSON_ENUM_QUOTE_RE = re.compile(r'"type":""([^"]+)""')
 
 
-_CHARACTER_ARRAY_TYPE = re.compile(
-    r"(?:text|character(?: varying)?|varchar|bpchar)(?:\(\d+\))?\[\]"
-)
-
-
-def is_character_array(column_type: str) -> bool:
-    """Return whether a wal2json type name represents an array of strings."""
-    return _CHARACTER_ARRAY_TYPE.fullmatch(column_type) is not None
-
-
 def normalize_fqn(schema: str, table: str) -> str:
     """Generate canonical, fully-qualified name for dispatch.
 
@@ -107,6 +97,16 @@ def fix_wal2json_enum_quotes(payload: str) -> str:
     attempt succeeds.
     """
     return _WAL2JSON_ENUM_QUOTE_RE.sub(r'"type":"\1"', payload)
+
+
+_CHARACTER_ARRAY_TYPE = re.compile(
+    r"(?:text|character(?: varying)?|varchar|bpchar)(?:\(\d+\))?\[\]"
+)
+
+
+def is_character_array(column_type: str) -> bool:
+    """Return whether a wal2json type name represents an array of strings."""
+    return _CHARACTER_ARRAY_TYPE.fullmatch(column_type) is not None
 
 
 def pre_parse_text_arrays(payload: dict, cursor: extras.ReplicationCursor) -> None:
