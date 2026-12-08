@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import typing as t
+from string import whitespace
 
 import psycopg2
 
@@ -19,13 +20,17 @@ if t.TYPE_CHECKING:
 _WAL2JSON_ENUM_QUOTE_RE = re.compile(r'"type":""([^"]+)""')
 
 
-def normalize_fqn(schema: str, table: str) -> str:
+_WAL2JSON_IDENTIFIER_ESCAPES = str.maketrans({char: "\\" + char for char in whitespace + "\\,.'*"})
+
+
+def normalize_fqn(schema: str | None, table: str) -> str:
     """Generate canonical, fully-qualified name for dispatch.
 
     This is the source of truth for matching a WAL message to a registered stream.
     Both sides -- the tap (when registering streams with the reader) and the WAL reader
     (when dispatching a parsed payload) -- *must* call this function with the raw schema
-    and table name strings.
+    and table name strings. Escape identifier characters so dots within either
+    name are distinct from the separator between them.
 
     wal2json's format-version=2 output includes ``"schema"`` and ``"table"`` fields
     as the raw, unquoted identifier names (wal2json reports whatever Postgres has stored).
@@ -33,20 +38,21 @@ def normalize_fqn(schema: str, table: str) -> str:
 
     Do *not* use ``SQLStream.fully_qualified_name`` for dispatch.
     """
-    return f"{schema}.{table}"
+    if schema is None:
+        raise ValueError(f"WAL table {table!r} has no schema.")
+    return f"{escape_for_add_tables(schema)}.{escape_for_add_tables(table)}"
 
 
 def escape_for_add_tables(identifier: str) -> str:
     """Escape a schema or table name for use in wal2json's ``add-tables``.
 
     wal2json's ``add-tables`` option takes a comma-separated list of "schema.table" entries.
-    Backslash is the escape character; comma and dot within an identifier must be escaped,
-    and backslash itself must be doubled.
+    Escape backslashes, whitespace, commas, periods, quotes and asterisks.
 
     References:
         - https://github.com/eulerto/wal2json#parameters
     """
-    return identifier.replace("\\", "\\\\").replace(",", "\\,").replace(".", "\\.")
+    return identifier.translate(_WAL2JSON_IDENTIFIER_ESCAPES)
 
 
 def build_add_tables_option(fqn_pairs: list[tuple[str, str]]) -> str:
@@ -58,10 +64,7 @@ def build_add_tables_option(fqn_pairs: list[tuple[str, str]]) -> str:
         >>> build_add_tables_option([("public", "users"), ("public", "orders")])
         'public.users,public.orders'
     """
-    return ",".join(
-        f"{escape_for_add_tables(schema)}.{escape_for_add_tables(table)}"
-        for schema, table in fqn_pairs
-    )
+    return ",".join(normalize_fqn(schema, table) for schema, table in fqn_pairs)
 
 
 def parse_wal_message(raw_payload: str, cursor: extras.ReplicationCursor | None) -> dict | None:

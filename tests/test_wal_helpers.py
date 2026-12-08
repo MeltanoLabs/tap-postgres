@@ -8,7 +8,7 @@ from tap_postgres._wal_helpers import build_add_tables_option, escape_for_add_ta
     [
         ("public", "users", "public.users"),
         ("Public", "MyTable", "Public.MyTable"),
-        ("weird.schema", "t", "weird.schema.t"),
+        ("weird.schema", "t", r"weird\.schema.t"),
     ],
     ids=["basic", "preserve-case", "schema-with-dot"],
 )
@@ -24,8 +24,12 @@ def test_normalize_fqn(schema, table, expected):
         ("a.b", "a\\.b"),
         ("a\\b", "a\\\\b"),
         ("a\\,b", "a\\\\\\,b"),
+        ("order items", r"order\ items"),
+        ("owner's", r"owner\'s"),
+        ("*", r"\*"),
+        ("a\tb", "a\\" + "\tb"),
     ],
-    ids=["basic", "comma", "dot", "backslash", "escaping-order"],
+    ids=["basic", "comma", "dot", "backslash", "escaping-order", "space", "quote", "star", "tab"],
 )
 def test_escape_for_add_tables(identifier, expected):
     assert escape_for_add_tables(identifier) == expected

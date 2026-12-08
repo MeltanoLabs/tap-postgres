@@ -609,6 +609,25 @@ def test_per_stream_emit_counter_tracks_routing():
     }
 
 
+def test_dotted_identifiers_are_routed_to_distinct_streams():
+    first = StubStream("app.logs", "events")
+    second = StubStream("app", "logs.events")
+    reader = _build_reader([first, second])
+    cursor = FakeReplicationCursor(
+        messages=[
+            FakeReplicationMessage(_wal_payload("app.logs", "events", id=1), data_start=10),
+            FakeReplicationMessage(_wal_payload("app", "logs.events", id=2), data_start=11),
+        ],
+    )
+
+    with patch_replication(cursor):
+        reader.run()
+
+    assert [row["id"] for row in first.emitted] == [1]
+    assert [row["id"] for row in second.emitted] == [2]
+    assert reader.records_emitted_by_fqn == {r"app\.logs.events": 1, r"app.logs\.events": 1}
+
+
 def test_idle_exit_seconds_zero_exits_immediately_when_no_messages():
     """``idle_exit_seconds=0`` is the explicit "exit as soon as the queue drains" knob."""
     s = StubStream("public", "users", start_lsn=10)
@@ -677,6 +696,28 @@ def test_config_flag_off_uses_legacy_per_stream_path():
     p_legacy.assert_called_once()
     p_shared.assert_not_called()
     p_reader_cls.assert_not_called()
+
+
+def test_legacy_replication_escapes_dotted_filter_identifiers():
+    config = {
+        **DUMMY_CONFIG,
+        "log_based_single_connection": False,
+        "replication_idle_exit_seconds": 0,
+    }
+    tap = TapPostgres(config=config, setup_mapper=False)
+    with patch.dict(DUMMY_CONFIG, {"dates_as_string": False}):
+        stream = _build_log_based_stream(tap, schema_name="app.logs", table_name="events.v2")
+    cursor = FakeReplicationCursor()
+    connection = FakeReplicationConnection(cursor)
+
+    with (
+        patch.object(stream, "logical_replication_connection", return_value=connection),
+        patch("tap_postgres.client.select.select", return_value=([], [], [])),
+        patch.object(stream, "_advance_slot_and_state"),
+    ):
+        assert list(stream.get_records(context=None)) == []
+
+    assert cursor.start_options["options"]["add-tables"] == r"app\.logs.events\.v2"
 
 
 # bootstrapping tests

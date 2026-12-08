@@ -21,7 +21,7 @@ from singer_sdk.sql import SQLConnector, SQLStream
 from singer_sdk.sql.connector import SQLToJSONSchema
 from sqlalchemy.dialects import postgresql
 
-from tap_postgres._wal_helpers import parse_wal_message, query_current_wal_lsn
+from tap_postgres import _wal_helpers
 
 if sys.version_info >= (3, 12):
     from typing import override
@@ -358,6 +358,9 @@ class PostgresLogBasedStream(SQLStream):
         if start_lsn is None:
             start_lsn = 0
 
+        table = self.fully_qualified_name
+        table_filter = _wal_helpers.normalize_fqn(table.schema, table.table)
+
         logical_replication_connection = self.logical_replication_connection()
         logical_replication_cursor = logical_replication_connection.cursor()
 
@@ -373,7 +376,7 @@ class PostgresLogBasedStream(SQLStream):
             options={
                 "format-version": 2,
                 "include-transaction": False,
-                "add-tables": self.fully_qualified_name,
+                "add-tables": table_filter,
             },
         )
 
@@ -396,7 +399,9 @@ class PostgresLogBasedStream(SQLStream):
             message = logical_replication_cursor.read_message()
             if message:
                 last_data_message = dt.datetime.now()
-                payload = parse_wal_message(message.payload, logical_replication_cursor)
+                payload = _wal_helpers.parse_wal_message(
+                    message.payload, logical_replication_cursor
+                )
                 if payload is not None:
                     row = self.consume(payload, message.data_start)
                     if row:
@@ -563,7 +568,7 @@ class PostgresLogBasedStream(SQLStream):
 
     def _query_current_wal_lsn(self) -> int | None:
         """Query pg_current_wal_flush_lsn() and return the result as an int."""
-        return query_current_wal_lsn(
+        return _wal_helpers.query_current_wal_lsn(
             self.connection_parameters.render_as_psycopg2_dsn(), self.logger
         )
 
