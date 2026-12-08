@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from dataclasses import asdict
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from tap_postgres.connection_parameters import ConnectionParameters
 
@@ -140,6 +141,31 @@ def test_connection_parameters_uses_existing_ca_path(tmp_path: Path) -> None:
 
     parameters = ConnectionParameters.from_tap_config(cfg)
     assert parameters.options["sslrootcert"] == str(ca_path)
+
+
+def test_tilde_paths_refer_to_existing_ssl_files(tmp_path: Path) -> None:
+    home = Path.home()
+    with TemporaryDirectory(dir=home) as directory:
+        certificates = {
+            "ssl_certificate_authority": Path(directory) / "ca.crt",
+            "ssl_client_certificate": Path(directory) / "client.crt",
+            "ssl_client_private_key": Path(directory) / "client.key",
+        }
+        for filename in certificates.values():
+            filename.write_text("example file", encoding="utf-8")
+        config = {
+            **_base_config(tmp_path),
+            "ssl_enable": True,
+            "ssl_client_certificate_enable": True,
+            **{key: f"~/{filename.relative_to(home)}" for key, filename in certificates.items()},
+        }
+
+        options = ConnectionParameters.from_tap_config(config).options
+
+        assert options["sslrootcert"] == str(certificates["ssl_certificate_authority"])
+        assert options["sslcert"] == str(certificates["ssl_client_certificate"])
+        assert options["sslkey"] == str(certificates["ssl_client_private_key"])
+        assert not Path(config["ssl_storage_directory"]).exists()
 
 
 def test_connection_parameters_writes_client_cert_and_key(tmp_path: Path) -> None:

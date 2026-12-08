@@ -189,8 +189,9 @@ def _filepath_or_certificate(
     Returns:
         Filepath for a certificate/key value
     """
-    if path.isfile(value):
-        return value
+    filepath = path.expanduser(value)
+    if path.isfile(filepath):
+        return filepath
 
     Path(alternative_path).parent.mkdir(parents=True, exist_ok=True)
 
