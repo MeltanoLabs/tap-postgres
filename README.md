@@ -65,6 +65,15 @@ This tap is tested with all actively supported [Python](https://devguide.python.
 
 A full list of supported settings and capabilities is available by running: `tap-postgres --about`
 
+### Database endpoints in SQLAlchemy URLs
+
+A `host` query parameter overrides the URL's authority hostname. For direct
+connections, it can specify a Unix socket directory or multiple fallback hosts.
+The same URL rules apply to logical replication.
+
+An SSH tunnel forwards to one TCP host and port. Use a single database endpoint
+when `ssh_tunnel` is enabled.
+
 ### Configure using environment variables
 
 This Singer tap will automatically import any environment variables within the working directory's

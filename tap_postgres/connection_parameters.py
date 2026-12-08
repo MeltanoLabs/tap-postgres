@@ -7,12 +7,13 @@ clients (SQLAlchemy/psycopg2).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from os import chmod, path
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from psycopg2.extensions import make_dsn
+from sqlalchemy.dialects.postgresql.psycopg2 import PGDialect_psycopg2
 from sqlalchemy.engine import URL
 from sqlalchemy.engine.url import make_url
 
@@ -26,12 +27,12 @@ APPLICATION_NAME = "tap_postgres"
 class ConnectionParameters:
     """Postgres connection parameters."""
 
-    host: str
+    host: str | None
     port: int
     database: str
     user: str
     password: str
-    options: dict[str, str]
+    options: Mapping[str, str | tuple[str, ...]]
     drivername: str = "postgresql+psycopg2"
 
     @classmethod
@@ -48,7 +49,7 @@ class ConnectionParameters:
             url = make_url(sqlalchemy_url)
 
             if (
-                url.host is None
+                (url.host is None and not (url.query.get("host") or url.query.get("hostaddr")))
                 or url.database is None
                 or url.username is None
                 or url.password is None
@@ -85,14 +86,27 @@ class ConnectionParameters:
         Returns:
             New ConnectionParameters with updated host and port.
         """
-        return ConnectionParameters(
-            host=host,
-            port=port,
-            database=self.database,
-            user=self.user,
-            password=self.password,
-            options=self.options,
-        )
+        options = {
+            key: value
+            for key, value in self.options.items()
+            if key not in {"host", "hostaddr", "port"}
+        }
+        return replace(self, host=host, port=port, options=options)
+
+    def ssh_remote_address(self) -> tuple[str, int]:
+        """Return the single TCP endpoint to forward through an SSH tunnel."""
+        options = self._psycopg2_connect_kwargs()
+        host = options.get("hostaddr") or options.get("host")
+        port = str(options.get("port") or 5432)
+        if (
+            not isinstance(host, str)
+            or not host
+            or "," in host
+            or host.startswith(("/", "@"))
+            or "," in port
+        ):
+            raise ValueError("SSH tunneling requires one PostgreSQL TCP host and port.")
+        return host, int(port)
 
     def render_as_sqlalchemy_url(self) -> str:
         """Render connection parameters as a SQLAlchemy URL string.
@@ -100,6 +114,9 @@ class ConnectionParameters:
         Returns:
             SQLAlchemy URL string.
         """
+        return self._as_sqlalchemy_url().render_as_string(hide_password=False)
+
+    def _as_sqlalchemy_url(self) -> URL:
         return URL.create(
             drivername=self.drivername,
             username=self.user,
@@ -108,7 +125,7 @@ class ConnectionParameters:
             port=self.port,
             database=self.database,
             query=self.options,
-        ).render_as_string(hide_password=False)
+        )
 
     def render_as_psycopg2_dsn(self) -> str:
         """Render connection parameters as a Psycopg2 DSN string.
@@ -116,14 +133,11 @@ class ConnectionParameters:
         Returns:
             PostgreSQL DSN string.
         """
-        return make_dsn(
-            host=self.host,
-            port=self.port,
-            dbname=self.database,
-            user=self.user,
-            password=self.password,
-            **self.options,
-        )
+        return make_dsn(**self._psycopg2_connect_kwargs())
+
+    def _psycopg2_connect_kwargs(self) -> dict[str, Any]:
+        _, kwargs = PGDialect_psycopg2().create_connect_args(self._as_sqlalchemy_url())
+        return kwargs
 
 
 def _build_options_from_tap_config(config: Mapping[str, Any]) -> dict[str, str]:
@@ -202,12 +216,6 @@ def _filepath_or_certificate(
     return str(alternative_path)
 
 
-def _build_options_from_sqlalchemy_url(url: URL) -> dict[str, str]:
+def _build_options_from_sqlalchemy_url(url: URL) -> dict[str, str | tuple[str, ...]]:
     """Build connection options from a SQLAlchemy URL."""
-    options: dict[str, str] = {
-        "application_name": APPLICATION_NAME,
-    }
-    for key, value in url.query.items():
-        if value is not None:
-            options[key] = str(value)
-    return options
+    return {"application_name": APPLICATION_NAME, **url.query}
