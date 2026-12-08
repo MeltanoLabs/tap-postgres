@@ -7,7 +7,9 @@ in ``consume()`` and the recovery paths in ``parse_wal_message``.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
+from unittest.mock import Mock, patch
 
 import pytest
 import sqlalchemy as sa
@@ -160,3 +162,40 @@ def test_consume_numeric_empty_string_becomes_none(stream, column_type):
 )
 def test_parse_wal_message(raw, expected):
     assert parse_wal_message(raw, cursor=None) == expected
+
+
+@pytest.mark.parametrize(
+    "column_type",
+    ["text[]", "character varying[]", "character varying(20)[]", "character(10)[]"],
+)
+def test_consume_character_arrays_as_lists(stream, column_type):
+    payload = {
+        "action": "I",
+        "schema": "public",
+        "table": "users",
+        "columns": [
+            {"name": "labels", "type": column_type, "value": '{"a,b",NULL,""}'},
+        ],
+    }
+
+    cursor = Mock()
+    with patch(
+        "tap_postgres._wal_helpers.psycopg2.extensions.STRINGARRAY",
+        return_value=["a,b", None, ""],
+    ) as parse_array:
+        decoded = parse_wal_message(json.dumps(payload), cursor)
+
+    assert stream.consume(decoded, lsn=1)["labels"] == ["a,b", None, ""]
+    parse_array.assert_called_once_with('{"a,b",NULL,""}', cursor)
+
+
+def test_consume_rejects_an_undecoded_character_array(stream):
+    payload = {
+        "action": "I",
+        "schema": "public",
+        "table": "users",
+        "columns": [{"name": "labels", "type": "text[]", "value": "{example}"}],
+    }
+
+    with pytest.raises(ValueError, match="must be decoded with a replication cursor"):
+        stream.consume(payload, lsn=1)

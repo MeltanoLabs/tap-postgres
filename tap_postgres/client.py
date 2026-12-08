@@ -21,7 +21,7 @@ from singer_sdk.sql import SQLConnector, SQLStream
 from singer_sdk.sql.connector import SQLToJSONSchema
 from sqlalchemy.dialects import postgresql
 
-from tap_postgres._wal_helpers import parse_wal_message, query_current_wal_lsn
+from tap_postgres import _wal_helpers
 
 if sys.version_info >= (3, 12):
     from typing import override
@@ -396,7 +396,9 @@ class PostgresLogBasedStream(SQLStream):
             message = logical_replication_cursor.read_message()
             if message:
                 last_data_message = dt.datetime.now()
-                payload = parse_wal_message(message.payload, logical_replication_cursor)
+                payload = _wal_helpers.parse_wal_message(
+                    message.payload, logical_replication_cursor
+                )
                 if payload is not None:
                     row = self.consume(payload, message.data_start)
                     if row:
@@ -563,7 +565,7 @@ class PostgresLogBasedStream(SQLStream):
 
     def _query_current_wal_lsn(self) -> int | None:
         """Query pg_current_wal_flush_lsn() and return the result as an int."""
-        return query_current_wal_lsn(
+        return _wal_helpers.query_current_wal_lsn(
             self.connection_parameters.render_as_psycopg2_dsn(), self.logger
         )
 
@@ -619,27 +621,16 @@ class PostgresLogBasedStream(SQLStream):
     def _parse_column_value(self, column: dict) -> t.Any:
         """Parse a single wal2json column dict into a Python value.
 
-        Handles nullability, numeric-empty-string, and ``text[]``. A string value here
-        is a programming error, but we handle it gracefully with a last-resort parse.
+        Character arrays must already be decoded using the live replication cursor.
         """
         value = column.get("value")
         if value is None:
             return None
 
-        column_type = column.get("type", "")
+        column_type = column.get("type") or ""
 
-        if column_type == "text[]":
-            if isinstance(value, list):
-                return value
-            # fallback, reachable only if a caller forgot to call _pre_parse_text_arrays
-            # STRINGARRAY with cursor=None works for UTF-8 connections
-            # which is the majority case
-            self.logger.warning(
-                "Encountered unparsed text[] value in _parse_column_value; falling back "
-                "to cursor-less STRINGARRAY parse. This indicates a missing call "
-                "to _pre_parse_text_arrays()."
-            )
-            return psycopg2.extensions.STRINGARRAY(value, None)
+        if _wal_helpers.is_character_array(column_type) and isinstance(value, str):
+            raise ValueError("WAL character arrays must be decoded with a replication cursor.")
 
         if value == "" and any(numeric_type in column_type for numeric_type in _NUMERIC_TYPES):
             return None
