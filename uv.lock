@@ -1157,7 +1157,7 @@ requires-dist = [
     { name = "msgspec", marker = "extra == 'msgspec'", specifier = ">=0.19.0" },
     { name = "paramiko", specifier = ">=4" },
     { name = "psycopg2-binary", specifier = "==2.9.13" },
-    { name = "singer-sdk", extras = ["faker", "sql"], specifier = "~=0.54.0" },
+    { name = "singer-sdk", extras = ["faker", "sql"], specifier = ">=0.54,<0.56" },
     { name = "sqlalchemy", specifier = "==2.0.59" },
     { name = "typing-extensions", marker = "python_full_version < '3.12'", specifier = ">=4.15.0" },
 ]
@@ -1539,7 +1539,7 @@ wheels = [
 
 [[package]]
 name = "pytest"
-version = "9.1.1"
+version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorama", marker = "sys_platform == 'win32'" },
@@ -1550,9 +1550,9 @@ dependencies = [
     { name = "pygments" },
     { name = "tomli", marker = "python_full_version < '3.11'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e4/47/b9efed96c114afcfa3c9d3fe98a76a1d14c74a9e266d397cf6eb64be5e01/pytest-9.1.1.tar.gz", hash = "sha256:1088fbde8f2b49d95a549a195707afa7a76a3ce9bcadc26b6d71f0ffda5fe313", size = 1636369, upload-time = "2026-06-19T10:58:32.857Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/79/42/bb4641652e58dedeac2ec51abc1f8cae4fee4ec63899a0999016229a0f2a/pytest-9.2.0.tar.gz", hash = "sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b", size = 1797555, upload-time = "2026-10-27T21:30:20.728Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/25/1de2678b631f5a49215c6c96fff41ba892b0a34df68d6d80292b1b48aa7f/pytest-9.1.1-py3-none-any.whl", hash = "sha256:37a86b45efb9a47a61a36449063e8e18d0cab3161329fc099eb21783169c4f0c", size = 386536, upload-time = "2026-06-19T10:58:31.347Z" },
+    { url = "https://files.pythonhosted.org/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl", hash = "sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588", size = 411776, upload-time = "2026-10-27T21:30:19.131Z" },
 ]
 
 [[package]]
@@ -2083,7 +2083,7 @@ wheels = [
 
 [[package]]
 name = "singer-sdk"
-version = "0.54.8"
+version = "0.55.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "backports-datetime-fromisoformat", marker = "python_full_version < '3.11'" },
@@ -2108,9 +2108,9 @@ dependencies = [
     { name = "universal-pathlib" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f2/89/966c23a90d600f336cb41e1fc48f9217035d39f16f60928eee6f0ce893a0/singer_sdk-0.54.8.tar.gz", hash = "sha256:716368c86b740d05e360ec4f1f539fd73b021132aa4b5bc4bea72cc7f71a0a14", size = 1380958, upload-time = "2026-10-12T13:08:01.449Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/04/ef541615766833ba5eba4058618f7429e5c8374469a4b10370e8fea03339/singer_sdk-0.55.0.tar.gz", hash = "sha256:519e198bb4f6c2301347bdbacb4c65a7ced11051ccdbb697265555741d123b84", size = 1443009, upload-time = "2026-12-24T12:54:24.379Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e0/c6/2487ae4cbe834a1a6b25959beef74fee8753c96775cf9ef1452dac09317e/singer_sdk-0.54.8-py3-none-any.whl", hash = "sha256:23b94363122fce96993f081fc714fada95b91d4b8b3be2057973fa4770e6d2a0", size = 217479, upload-time = "2026-10-12T13:07:59.326Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/42/afb05e19516cf288853c2acdb5db41bb52772d88576a9a9d47ef3d3aeaff/singer_sdk-0.55.0-py3-none-any.whl", hash = "sha256:6a1c31253bfa08c98742ee3fe73322c97165b62f7767b35a2f130bd784ac148d", size = 240618, upload-time = "2026-12-24T12:54:22.921Z" },
 ]
 
 [package.optional-dependencies]
